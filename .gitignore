@@ -1,0 +1,5 @@
+# Local secrets and generated keys
+.env
+secrets.env
+*.pem
+*.key

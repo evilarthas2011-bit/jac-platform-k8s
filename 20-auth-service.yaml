@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: jac-platform
+  labels:
+    app: auth-service
+    app.kubernetes.io/part-of: jac-platform
+spec:
+  # Keep 1 replica unless static RSA PEM keys are configured in platform-secrets;
+  # with ephemeral keys each pod would publish a different JWKS.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth-service
+  template:
+    metadata:
+      labels:
+        app: auth-service
+    spec:
+      containers:
+        - name: auth-service
+          image: jac-platform/auth-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: platform-config
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://auth-db:5432/auth_db
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: DB_USERNAME }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: DB_PASSWORD }
+            - name: ADMIN_LOGIN
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: ADMIN_LOGIN }
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: ADMIN_PASSWORD }
+            - name: JWT_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: JWT_PRIVATE_KEY }
+            - name: JWT_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: JWT_PUBLIC_KEY }
+            - name: JWT_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: platform-secrets, key: JWT_KEY_ID }
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: jac-platform
+  labels:
+    app: auth-service
+spec:
+  selector:
+    app: auth-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
